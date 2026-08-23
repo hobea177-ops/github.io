@@ -1,171 +1,44 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>لعبة موقع البناء - سائق الشفل</title>
-    <style>
-        body {
-            margin: 0;
-            background: #1a1a1a;
-            color: #fff;
-            font-family: Tahoma, sans-serif;
-            text-align: center;
-            overflow: hidden;
-        }
-        h1 { margin: 10px 0; font-size: 22px; color: #f39c12; }
-        #game-container {
-            position: relative;
-            width: 800px;
-            height: 450px;
-            margin: 10px auto;
-            background: #87CEEB; /* لون السماء */
-            border: 4px solid #444;
-            box-shadow: 0 0 20px rgba(0,0,0,0.8);
-        }
-        canvas {
-            display: block;
-            background: linear-gradient(to bottom, #87CEEB 60%, #8B4513 60%); /* السماء والأرض */
-        }
-        #ui {
-            font-size: 16px;
-            background: #333;
-            padding: 10px;
-            width: 800px;
-            margin: 0 auto;
-            display: flex;
-            justify-content: space-around;
-            border: 4px solid #444;
-            border-top: none;
-        }
-        .highlight { color: #f39c12; font-weight: bold; }
-    </style>
-</head>
-<body>
+using UnityEngine;
 
-    <h1>🚜 محاكي موقع البناء: مهمة سائق الشفل</h1>
-    
-    <div id="game-container">
-        <canvas id="gameCanvas" width="800" height="450"></canvas>
-    </div>
+public class PlayerController : MonoBehaviour
+{
+    public CharacterController controller;
+    public float speed = 12f;
+    public float gravity = -9.81f;
+    public float jumpHeight = 3f;
 
-    <div id="ui">
-        <span>الحالة: <span id="status" class="highlight">اذهب لتعبئة الشفل بالتراب</span></span>
-        <span>التراب المنقول: <span id="cargo" class="highlight">0 / 3</span></span>
-        <span>تقدم المجمع السكني: <span id="progress" class="highlight">0%</span></span>
-    </div>
+    public Transform groundCheck;
+    public float groundDistance = 0.4f;
+    public LayerMask groundMask;
 
-    <script>
-        const canvas = document.getElementById("gameCanvas");
-        const ctx = canvas.getContext("2d");
+    Vector3 velocity;
+    bool isGrounded;
 
-        // إعدادات الشفل (اللاعب)
-        let loader = {
-            x: 50,
-            y: 245,
-            width: 70,
-            height: 35,
-            speed: 5,
-            hasDirt: false
-        };
+    void Update()
+    {
+        // التحقق مما إذا كان اللاعب على الأرض
+        isGrounded = Physics.CheckSphere(groundCheck.position, groundDistance, groundMask);
 
-        // الأماكن في الخريطة
-        const quarry = { x: 50, y: 220, width: 100, height: 60, label: "منطقة الحفر (تعبئة)" };
-        const constructionSite = { x: 650, y: 220, width: 100, height: 60, label: "موقع البناء (تفريغ)" };
-
-        let cargoCount = 0;
-        let buildingProgress = 0;
-        let keys = {};
-
-        // مراقبة أزرار الحركة (تتعامل مع لوحة المفاتيح أو اللمس)
-        window.addEventListener("keydown", (e) => keys[e.key] = true);
-        window.addEventListener("keyup", (e) => keys[e.key] = false);
-
-        function update() {
-            // حركة الشفل يميناً ويساراً
-            if ((keys["ArrowRight"] || keys["d"]) && loader.x < canvas.width - loader.width) {
-                loader.x += loader.speed;
-            }
-            if ((keys["ArrowLeft"] || keys["a"]) && loader.x > 0) {
-                loader.x -= loader.speed;
-            }
-
-            // التحقق من الوصول لمنطقة الحفر (التعبئة)
-            if (loader.x >= quarry.x && loader.x <= quarry.x + quarry.width) {
-                if (!loader.hasDirt && cargoCount < 3) {
-                    loader.hasDirt = true;
-                    document.getElementById("status").innerText = "تم الشحن! توجه إلى موقع البناء للتفريغ";
-                }
-            }
-
-            // التحقق من الوصول لمنطقة البناء (التفريغ)
-            if (loader.x >= constructionSite.x && loader.x <= constructionSite.x + constructionSite.width) {
-                if (loader.hasDirt) {
-                    loader.hasDirt = false;
-                    cargoCount++;
-                    buildingProgress += 33;
-                    if (buildingProgress > 100) buildingProgress = 100;
-                    
-                    document.getElementById("cargo").innerText = cargoCount + " / 3";
-                    document.getElementById("progress").innerText = buildingProgress + "%";
-
-                    if (cargoCount < 3) {
-                        document.getElementById("status").innerText = "تم التفريغ! ارجع لتعبئة شفل جديد";
-                    } else {
-                        document.getElementById("status").innerText = "🎉 مبروك! تم إنجاز مرحلة الأساسات بنجاح!";
-                    }
-                }
-            }
+        if (isGrounded && velocity.y < 0)
+        {
+            velocity.y = -2f;
         }
 
-        function draw() {
-            // مسح الشاشة
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        // استقبال حركة اللاعب (WASD / الأزرار)
+        float x = Input.GetAxis("Horizontal");
+        float z = Input.GetAxis("Vertical");
 
-            // رسم الأرضية العلوية (السماء) والتربة التحتية
-            ctx.fillStyle = "#87CEEB";
-            ctx.fillRect(0, 0, canvas.width, 280);
-            ctx.fillStyle = "#5c4033"; // الأرض
-            ctx.fillRect(0, 280, canvas.width, 170);
+        Vector3 move = transform.right * x + transform.forward * z;
+        controller.Move(move * speed * Time.deltaTime);
 
-            // رسم منطقة الحفر (المحجر)
-            ctx.fillStyle = "#A0522D";
-            ctx.fillRect(quarry.x, quarry.y + 35, quarry.width, 25);
-            ctx.fillStyle = "#fff";
-            ctx.font = "12px Tahoma";
-            ctx.fillText("مقالع التراب والحصى", quarry.x - 5, quarry.y + 25);
-
-            // رسم موقع البناء
-            ctx.fillStyle = "#d35400";
-            ctx.fillRect(constructionSite.x, constructionSite.y, constructionSite.width, 60);
-            ctx.fillStyle = "#fff";
-            ctx.fillText("المجمع السكني", constructionSite.x + 10, constructionSite.y - 10);
-
-            // رسم الشفل (الآلية)
-            ctx.fillStyle = loader.hasDirt ? "#e67e22" : "#f1c40f"; // لون الشفل يتغير إذا كان مححملاً
-            ctx.fillRect(loader.x, loader.y, loader.width, loader.height);
-            
-            // عجلات الشفل
-            ctx.fillStyle = "#2c3e50";
-            ctx.beginPath();
-            ctx.arc(loader.x + 15, loader.y + loader.height, 8, 0, Math.PI * 2);
-            ctx.arc(loader.x + 55, loader.y + loader.height, 8, 0, Math.PI * 2);
-            ctx.fill();
-
-            // رسم ذراع الشفل والتراب فوقه إذا كان مححملاً
-            if (loader.hasDirt) {
-                ctx.fillStyle = "#3e2723";
-                ctx.fillRect(loader.x + loader.width - 10, loader.y - 15, 25, 20); // كومة تراب
-            }
+        // نظام القفز
+        if (Input.GetButtonDown("Jump") && isGrounded)
+        {
+            velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
         }
 
-        function loop() {
-            update();
-            draw();
-            requestAnimationFrame(loop);
-        }
-
-        loop();
-    </script>
-</body>
-</html>
+        // تطبيق الجاذبية
+        velocity.y += gravity * Time.deltaTime;
+        controller.Move(velocity * Time.deltaTime);
+    }
+}
