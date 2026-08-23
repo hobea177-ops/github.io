@@ -1,44 +1,522 @@
-using UnityEngine;
-
-public class PlayerController : MonoBehaviour
-{
-    public CharacterController controller;
-    public float speed = 12f;
-    public float gravity = -9.81f;
-    public float jumpHeight = 3f;
-
-    public Transform groundCheck;
-    public float groundDistance = 0.4f;
-    public LayerMask groundMask;
-
-    Vector3 velocity;
-    bool isGrounded;
-
-    void Update()
-    {
-        // التحقق مما إذا كان اللاعب على الأرض
-        isGrounded = Physics.CheckSphere(groundCheck.position, groundDistance, groundMask);
-
-        if (isGrounded && velocity.y < 0)
-        {
-            velocity.y = -2f;
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>محاكي الشفل الهندسية والتفرغ - الإصدار المحترف</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --panel-bg: #1e293b;
+            --accent: #f59e0b;
+            --primary: #3b82f6;
+            --green: #10b981;
+            --red: #ef4444;
+            --blue: #06b6d4;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --border: #334155;
         }
 
-        // استقبال حركة اللاعب (WASD / الأزرار)
-        float x = Input.GetAxis("Horizontal");
-        float z = Input.GetAxis("Vertical");
-
-        Vector3 move = transform.right * x + transform.forward * z;
-        controller.Move(move * speed * Time.deltaTime);
-
-        // نظام القفز
-        if (Input.GetButtonDown("Jump") && isGrounded)
-        {
-            velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
         }
 
-        // تطبيق الجاذبية
-        velocity.y += gravity * Time.deltaTime;
-        controller.Move(velocity * Time.deltaTime);
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 960px;
+            background: var(--panel-bg);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 12px;
+        }
+
+        .header h1 {
+            font-size: 20px;
+            color: var(--accent);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .controls-hint {
+            color: var(--text-muted);
+            font-size: 13px;
+            background: rgba(0, 0, 0, 0.2);
+            padding: 8px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            margin-bottom: 15px;
+        }
+
+        canvas {
+            background: #000;
+            width: 100%;
+            height: auto;
+            border-radius: 12px;
+            border: 2px solid var(--border);
+            display: block;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.8);
+        }
+
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 12px;
+            margin-top: 18px;
+        }
+
+        .metric-card {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid var(--border);
+            border-right: 4px solid var(--primary);
+            border-radius: 10px;
+            padding: 12px;
+        }
+
+        .metric-card h4 {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-bottom: 4px;
+        }
+
+        .metric-card p {
+            font-size: 16px;
+            font-weight: bold;
+        }
+
+        /* عناصر التحكم باللمس للأجهزة الذكية والتابلت */
+        .touch-controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-top: 15px;
+        }
+
+        .touch-group {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn-touch {
+            flex: 1;
+            padding: 14px;
+            background: var(--border);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: bold;
+            user-select: none;
+            touch-action: manipulation;
+        }
+
+        .btn-touch:active {
+            background: var(--accent);
+            color: #000;
+        }
+
+        @media (min-width: 769px) {
+            .touch-controls {
+                display: none; /* إخفاء التحكم باللمس على الشاشات الكبيرة */
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h1>🚜 محاكي الشفل الهندسية والتفريغ المتقدم</h1>
+        <span style="font-size: 12px; color: var(--green);">v2.5 Pro Active</span>
+    </div>
+
+    <div class="controls-hint">
+        💡 <strong>التحكم باللوحة:</strong> (A / D) أو الأسهم للتحرك | (W) لرفع الذراع | (S) لخفض الذراع | (Space) للشحن/التفريغ
+    </div>
+
+    <canvas id="gameCanvas" width="900" height="420"></canvas>
+
+    <!-- عناصر التحكم باللمس للآيفون والتابلت -->
+    <div class="touch-controls">
+        <div class="touch-group">
+            <button class="btn-touch" id="btn-left">◀ للخلف</button>
+            <button class="btn-touch" id="btn-right">للأمام ▶</button>
+        </div>
+        <div class="touch-group">
+            <button class="btn-touch" id="btn-up">▲ رفع</button>
+            <button class="btn-touch" id="btn-down">▼ خفض</button>
+            <button class="btn-touch" id="btn-action" style="background: var(--accent); color: #000;">⚡ عمل</button>
+        </div>
+    </div>
+
+    <div class="metrics-grid">
+        <div class="metric-card" style="border-right-color: var(--primary);">
+            <h4>الحالة العملية</h4>
+            <p id="lbl-status" style="color: var(--primary);">توجه نحو المقلع للتعبئة</p>
+        </div>
+        <div class="metric-card" style="border-right-color: var(--green);">
+            <h4>الحمولة / الهدف</h4>
+            <p id="lbl-count" style="color: var(--green);">0 / 50 شحنة</p>
+        </div>
+        <div class="metric-card" style="border-right-color: var(--blue);">
+            <h4>مستوى الوقود</h4>
+            <p id="lbl-fuel" style="color: var(--blue);">100%</p>
+        </div>
+        <div class="metric-card" style="border-right-color: var(--red);">
+            <h4>حرارة المحرك</h4>
+            <p id="lbl-temp" style="color: var(--red);">85°C</p>
+        </div>
+    </div>
+</div>
+
+<script>
+// ==========================================
+// محرك لعبة الشفل الهندسي المتكامل
+// ==========================================
+
+const cv = document.getElementById("gameCanvas");
+const cx = cv.getContext("2d");
+
+// كائن الشفل
+let loader = {
+    x: 180,
+    y: 250,
+    w: 80,
+    h: 45,
+    speed: 0,
+    maxSpeed: 4.8,
+    accel: 0.25,
+    friction: 0.12,
+    armAngle: 0,
+    bucketFull: false,
+    fuel: 100,
+    engineTemp: 85
+};
+
+// المحطات
+const quarry = { x: 30, y: 220, w: 120, h: 100, name: "مقلع الحصى" };
+const constructionSite = { x: 740, y: 200, w: 130, h: 120, name: "المجمع السكني" };
+const fuelStation = { x: 430, y: 240, w: 70, h: 80, name: "محطة الوقود" };
+
+// الإحصائيات والطقس
+let gameStats = {
+    totalDelivered: 0,
+    targetDelivery: 50
+};
+
+let particles = [];
+const keys = {};
+
+// إدخال اللوحة
+window.addEventListener("keydown", e => keys[e.code] = true);
+window.addEventListener("keyup", e => keys[e.code] = false);
+
+// إدخال اللمس للأجهزة الذكية
+function bindTouch(id, code) {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    btn.addEventListener("touchstart", (e) => { e.preventDefault(); keys[code] = true; });
+    btn.addEventListener("touchend", (e) => { e.preventDefault(); keys[code] = false; });
+    btn.addEventListener("mousedown", () => keys[code] = true);
+    btn.addEventListener("mouseup", () => keys[code] = false);
+}
+
+bindTouch("btn-left", "KeyA");
+bindTouch("btn-right", "KeyD");
+bindTouch("btn-up", "KeyW");
+bindTouch("btn-down", "KeyS");
+bindTouch("btn-action", "Space");
+
+// رسم البيئة
+function drawEnvironment() {
+    // السماء
+    let skyGradient = cx.createLinearGradient(0, 0, 0, 260);
+    skyGradient.addColorStop(0, "#1e293b");
+    skyGradient.addColorStop(1, "#334155");
+    cx.fillStyle = skyGradient;
+    cx.fillRect(0, 0, cv.width, 260);
+
+    // القمر / الشمس
+    cx.fillStyle = "#f59e0b";
+    cx.beginPath();
+    cx.arc(800, 50, 25, 0, Math.PI * 2);
+    cx.fill();
+
+    // الأرضية
+    cx.fillStyle = "#0f172a";
+    cx.fillRect(0, 260, cv.width, 160);
+    
+    // الطريق الرئيسي
+    cx.fillStyle = "#1e293b";
+    cx.fillRect(0, 285, cv.width, 50);
+    
+    // خطوط الطريق
+    cx.strokeStyle = "#f59e0b";
+    cx.setLineDash([20, 15]);
+    cx.beginPath();
+    cx.moveTo(0, 310);
+    cx.lineTo(cv.width, 310);
+    cx.stroke();
+    cx.setLineDash([]);
+
+    // رسم المحطات
+    // 1. المقلع
+    cx.fillStyle = "#78350f";
+    cx.fillRect(quarry.x, quarry.y, quarry.w, quarry.h);
+    cx.fillStyle = "#fef08a";
+    cx.font = "12px sans-serif";
+    cx.fillText("⛏️ مقلع الحصى", quarry.x + 15, quarry.y - 10);
+
+    // 2. المجمع السكني
+    cx.fillStyle = "#1e3a8a";
+    cx.fillRect(constructionSite.x, constructionSite.y, constructionSite.w, constructionSite.h);
+    cx.fillStyle = "#93c5fd";
+    cx.fillText("🏗️ المجمع السكني", constructionSite.x + 10, constructionSite.y - 10);
+
+    // 3. محطة الوقود
+    cx.fillStyle = "#065f46";
+    cx.fillRect(fuelStation.x, fuelStation.y, fuelStation.w, fuelStation.h);
+    cx.fillStyle = "#6ee7b7";
+    cx.fillText("⛽ الوقود", fuelStation.x + 12, fuelStation.y - 10);
+}
+
+// رسم الشفل المطور
+function drawDetailedLoader() {
+    cx.save();
+    cx.translate(loader.x, loader.y);
+
+    // الهيكل
+    cx.fillStyle = "#ea580c";
+    cx.fillRect(10, 10, 60, 25);
+    
+    // الكابينة
+    cx.fillStyle = "#0f172a";
+    cx.fillRect(35, -10, 25, 20);
+    cx.fillStyle = "#38bdf8";
+    cx.fillRect(38, -7, 18, 14);
+
+    // العادم والدخان
+    cx.fillStyle = "#64748b";
+    cx.fillRect(18, -12, 4, 12);
+    if (Math.abs(loader.speed) > 0.5) {
+        createExhaustSmoke(loader.x + 20, loader.y - 12);
+    }
+
+    // الذراع الهيدروليكي
+    cx.save();
+    cx.translate(60, 15);
+    cx.rotate(loader.armAngle * Math.PI / 180);
+    
+    cx.fillStyle = "#f59e0b";
+    cx.fillRect(0, -4, 30, 8);
+
+    // السطل
+    cx.save();
+    cx.translate(30, 0);
+    cx.fillStyle = loader.bucketFull ? "#d97706" : "#94a3b8";
+    cx.beginPath();
+    cx.moveTo(0, -10);
+    cx.lineTo(20, -5);
+    cx.lineTo(15, 15);
+    cx.lineTo(-5, 10);
+    cx.closePath();
+    cx.fill();
+    cx.stroke();
+
+    if (loader.bucketFull) {
+        cx.fillStyle = "#78350f";
+        cx.beginPath();
+        cx.arc(8, -2, 6, 0, Math.PI * 2);
+        cx.fill();
+    }
+    cx.restore();
+    cx.restore();
+
+    // العجلات
+    drawWheel(18, 30);
+    drawWheel(55, 30);
+
+    cx.restore();
+}
+
+function drawWheel(wx, wy) {
+    cx.save();
+    cx.translate(wx, wy);
+    cx.fillStyle = "#000";
+    cx.beginPath();
+    cx.arc(0, 0, 12, 0, Math.PI * 2);
+    cx.fill();
+    cx.fillStyle = "#64748b";
+    cx.beginPath();
+    cx.arc(0, 0, 5, 0, Math.PI * 2);
+    cx.fill();
+    cx.restore();
+}
+
+// محرك الجزيئات
+function createExhaustSmoke(x, y) {
+    particles.push({
+        x: x, y: y,
+        vx: (Math.random() - 0.5) * 1.5 - 1,
+        vy: -Math.random() * 2 - 0.5,
+        size: Math.random() * 4 + 2,
+        alpha: 0.8,
+        color: "rgba(148, 163, 184, "
+    });
+}
+
+function createGravelDropEffect(x, y) {
+    for (let i = 0; i < 15; i++) {
+        particles.push({
+            x: x + (Math.random() - 0.5) * 20, y: y,
+            vx: (Math.random() - 0.5) * 3,
+            vy: Math.random() * 3 + 1,
+            size: Math.random() * 3 + 1,
+            alpha: 1,
+            color: "rgba(217, 119, 6, "
+        });
     }
 }
+
+function updateAndDrawParticles() {
+    for (let i = particles.length - 1; i >= 0; i--) {
+        let p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.alpha -= 0.02;
+
+        if (p.alpha <= 0) {
+            particles.splice(i, 1);
+            continue;
+        }
+
+        cx.fillStyle = p.color + p.alpha + ")";
+        cx.beginPath();
+        cx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        cx.fill();
+    }
+}
+
+// الفيزياء والحركة
+function handlePhysics() {
+    if (keys["KeyD"] || keys["ArrowRight"]) {
+        if (loader.speed < loader.maxSpeed) loader.speed += loader.accel;
+    } else if (keys["KeyA"] || keys["ArrowLeft"]) {
+        if (loader.speed > -loader.maxSpeed) loader.speed -= loader.accel;
+    } else {
+        if (loader.speed > 0) loader.speed -= loader.friction;
+        if (loader.speed < 0) loader.speed += loader.friction;
+        if (Math.abs(loader.speed) < loader.friction) loader.speed = 0;
+    }
+
+    loader.x += loader.speed;
+
+    if (loader.x < 10) { loader.x = 10; loader.speed = 0; }
+    if (loader.x > cv.width - loader.w - 10) { loader.x = cv.width - loader.w - 10; loader.speed = 0; }
+
+    if (keys["KeyW"] && loader.armAngle > -35) {
+        loader.armAngle -= 1.5;
+        consumeFuel(0.02);
+    }
+    if (keys["KeyS"] && loader.armAngle < 10) {
+        loader.armAngle += 1.5;
+        consumeFuel(0.02);
+    }
+
+    if (Math.abs(loader.speed) > 0) {
+        consumeFuel(0.03);
+        if (loader.engineTemp < 105) loader.engineTemp += 0.01;
+    } else {
+        if (loader.engineTemp > 85) loader.engineTemp -= 0.02;
+    }
+
+    updateDashboard();
+}
+
+function consumeFuel(amount) {
+    if (loader.fuel > 0) {
+        loader.fuel -= amount;
+        if (loader.fuel < 0) loader.fuel = 0;
+    }
+}
+
+function updateDashboard() {
+    document.getElementById("lbl-fuel").innerText = Math.round(loader.fuel) + "%";
+    document.getElementById("lbl-temp").innerText = Math.round(loader.engineTemp) + "°C";
+}
+
+// التفاعلات
+function checkInteractions() {
+    if (loader.x <= quarry.x + quarry.w && loader.armAngle > 0) {
+        if (!loader.bucketFull && keys["Space"]) {
+            loader.bucketFull = true;
+            document.getElementById("lbl-status").innerText = "تم التعبئة! توجه نحو المجمع السكني";
+            document.getElementById("lbl-status").style.color = "var(--green)";
+        }
+    }
+
+    if (loader.x >= constructionSite.x - 40 && loader.armAngle < -20) {
+        if (loader.bucketFull && keys["Space"]) {
+            loader.bucketFull = false;
+            gameStats.totalDelivered++;
+            createGravelDropEffect(loader.x + 70, loader.y + 10);
+            
+            let prog = Math.round((gameStats.totalDelivered / gameStats.targetDelivery) * 100);
+            document.getElementById("lbl-count").innerText = gameStats.totalDelivered + " / " + gameStats.targetDelivery + " شحنة";
+            document.getElementById("lbl-status").innerText = "تم التفريغ بنجاح (" + prog + "% إنجاز)";
+            document.getElementById("lbl-status").style.color = "var(--blue)";
+        }
+    }
+
+    if (Math.abs(loader.x - fuelStation.x) < 30) {
+        if (loader.fuel < 100) {
+            loader.fuel += 0.3;
+            document.getElementById("lbl-status").innerText = "جاري التزود بالوقود...";
+            document.getElementById("lbl-status").style.color = "var(--primary)";
+        }
+    }
+}
+
+// حلقة اللعبة
+function gameLoop() {
+    cx.clearRect(0, 0, cv.width, cv.height);
+    
+    drawEnvironment();
+    handlePhysics();
+    checkInteractions();
+    drawDetailedLoader();
+    updateAndDrawParticles();
+
+    requestAnimationFrame(gameLoop);
+}
+
+// التشغيل
+gameLoop();
+</script>
+
+</body>
+</html>
