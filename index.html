@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>الطريق المؤلم: لعبة الحياة</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap');
+        
+        body {
+            font-family: 'Cairo', sans-serif;
+            background: #0a0a0a;
+            color: #00ff9d;
+            margin: 0;
+            padding: 20px;
+            overflow-x: hidden;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            text-align: center;
+        }
+        h1 {
+            font-size: 3rem;
+            margin: 20px 0 10px;
+            text-shadow: 0 0 20px #00ff9d;
+        }
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            flex-wrap: wrap;
+            margin: 20px 0;
+            flex-direction: row-reverse;
+        }
+        button {
+            background: #111;
+            color: #00ff9d;
+            border: 2px solid #00ff9d;
+            padding: 12px 24px;
+            font-size: 1.1rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        button:hover {
+            background: #00ff9d;
+            color: #000;
+        }
+        #speed {
+            background: #222;
+            color: #00ff9d;
+            border: 2px solid #00ff9d;
+            width: 120px;
+            text-align: center;
+        }
+        canvas {
+            border: 3px solid #00ff9d;
+            image-rendering: pixelated;
+            margin: 20px auto;
+            display: block;
+            box-shadow: 0 0 30px #00ff9d;
+        }
+        .info {
+            margin: 15px 0;
+            font-size: 1.2rem;
+        }
+        .pattern {
+            background: #111;
+            padding: 10px;
+            border: 2px dashed #00ff9d;
+            display: inline-block;
+            margin: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>الطريق المؤلم 🐍</h1>
+        <p style="font-size:1.3rem; margin-bottom:10px;">لعبة الحياة مع شبكة مؤلمة وأنماط مسبقة</p>
+        
+        <div class="controls">
+            <button id="run">▶ تشغيل</button>
+            <button id="stop">⏹ توقف</button>
+            <button id="step">خطوة واحدة</button>
+            <input type="range" id="speed" min="50" max="1000" value="200" step="10">
+            <span style="color:#00ff9d; font-size:1.1rem;" id="speedVal">200ms</span>
+            
+            <button id="clear">مسح الشبكة</button>
+            <button id="random">عشوائي (مسبق)</button>
+        </div>
+        
+        <div class="info">
+            <strong>النمط المسبق:</strong> 
+            <span class="pattern">النمط المتصاعد (Bouncing)</span>
+            <span class="pattern">النمط المتجه (Arrow)</span>
+            <span class="pattern">النمط المتفجر (Glider)</span>
+            <span class="pattern">النمط الطريق (Highway)</span>
+        </div>
+        
+        <div id="generation">الجيل: 0</div>
+        
+        <canvas id="board" width="800" height="600"></canvas>
+        
+        <div style="margin-top:20px; font-size:1rem;">
+            انقر يميناً على الخلايا لتضع الخلايا الحية • 
+            استخدم أزرار التكبير/التصغير لتغيير مستوى التكبير
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('board');
+        const ctx = canvas.getContext('2d');
+        let gridSize = 80;
+        let cellSize = 8;
+        let rows = Math.floor(600 / cellSize);
+        let cols = Math.floor(800 / cellSize);
+        let board = Array.from({length: rows}, () => Array(cols).fill(0));
+        let generation = 0;
+        let isRunning = false;
+        let speed = 200;
+        let timeoutId = null;
+        let mouseDown = false;
+        let rightClick = false;
+        let currentPattern = null;
+        let zoomLevel = 0;
+        let patternSeed = 0;
+
+        function getBouncingPattern() {
+            const p = Array.from({length: rows}, () => Array(cols).fill(0));
+            const r = Math.floor(rows / 2);
+            const c = Math.floor(cols / 2);
+            for (let i = 0; i < 12; i++) {
+                if (r + i < rows && c + 8 + i < cols) p[r + i][c + 8 + i] = 1;
+            }
+            return p;
+        }
+
+        function getArrowPattern() {
+            const p = Array.from({length: rows}, () => Array(cols).fill(0));
+            const r = Math.floor(rows / 3);
+            const c = Math.floor(cols / 2);
+            for (let i = 0; i < 8; i++) p[r + i][c] = 1;
+            for (let i = 0; i < 5; i++) p[r + 4][c + i] = 1;
+            return p;
+        }
+
+        function getGliderPattern() {
+            const p = Array.from({length: rows}, () => Array(cols).fill(0));
+            const r = Math.floor(rows / 3);
+            const c = Math.floor(cols / 3);
+            p[r][c+1] = 1; p[r+1][c+2] = 1;
+            p[r+2][c] = 1; p[r+2][c+1] = 1; p[r+2][c+2] = 1;
+            return p;
+        }
+
+        function getHighwayPattern() {
+            const p = Array.from({length: rows}, () => Array(cols).fill(0));
+            const r = Math.floor(rows / 2);
+            for (let i = 0; i < 10; i++) p[r][c + 3 + i] = 1;
+            return p;
+        }
+
+        const patterns = {
+            "النمط المتصاعد (Bouncing)": getBouncingPattern,
+            "النمط المتجه (Arrow)": getArrowPattern,
+            "النمط المتفجر (Glider)": getGliderPattern,
+            "النمط الطريق (Highway)": getHighwayPattern
+        };
+
+        function applyPattern(x, y) {
+            if (!currentPattern) return;
+            const pat = currentPattern();
+            const pr = pat.length;
+            const pc = pat[0].length;
+            for (let i = 0; i < pr; i++) {
+                for (let j = 0; j < pc; j++) {
+                    const bx = x + j;
+                    const by = y + i;
+                    if (bx >= 0 && bx < cols && by >= 0 && by < rows) {
+                        board[by][bx] = pat[i][j];
+                    }
+                }
+            }
+        }
+
+        function countNeighbors(x, y) {
+            let count = 0;
+            for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                    if (dx === 0 && dy === 0) continue;
+                    const nx = (x + dx + cols) % cols;
+                    const ny = (y + dy + rows) % rows;
+                    count += board[ny][nx];
+                }
+            }
+            return count;
+        }
+
+        function nextGen() {
+            const next = Array.from({length: rows}, () => Array(cols).fill(0));
+            for (let y = 0; y < rows; y++) {
+                for (let x = 0; x < cols; x++) {
+                    const n = countNeighbors(x, y);
+                    if (board[y][x] === 1) {
+                        next[y][x] = (n === 2 || n === 3) ? 1 : 0;
+                    } else {
+                        next[y][x] = (n === 3) ? 1 : 0;
+                    }
+                }
+            }
+            board = next;
+            generation++;
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.strokeStyle = '#111';
+            ctx.lineWidth = 1;
+            for (let y = 0; y <= rows; y++) {
+                ctx.beginPath(); ctx.moveTo(0, y * cellSize); ctx.lineTo(cols * cellSize, y * cellSize); ctx.stroke();
+            }
+            for (let x = 0; x <= cols; x++) {
+                ctx.beginPath(); ctx.moveTo(x * cellSize, 0); ctx.lineTo(x * cellSize, rows * cellSize); ctx.stroke();
+            }
+            ctx.fillStyle = '#00ff9d';
+            for (let y = 0; y < rows; y++) {
+                for (let x = 0; x < cols; x++) {
+                    if (board[y][x] === 1) {
+                        ctx.fillRect(x * cellSize + 1, y * cellSize + 1, cellSize - 2, cellSize - 2);
+                    }
+                }
+            }
+        }
+
+        function updateSpeed() {
+            speed = parseInt(document.getElementById('speed').value);
+            document.getElementById('speedVal').textContent = speed + 'ms';
+            if (isRunning) {
+                clearTimeout(timeoutId);
+                run();
+            }
+        }
+
+        function run() {
+            if (!isRunning) return;
+            nextGen();
+            document.getElementById('generation').textContent = `الجيل: ${generation}`;
+            draw();
+            timeoutId = setTimeout(run, speed);
+        }
+
+        function getMousePos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const x = Math.floor((e.clientX - rect.left) / cellSize);
+            const y = Math.floor((e.clientY - rect.top) / cellSize);
+            return {x, y};
+        }
+
+        function handleMouseDown(e) {
+            mouseDown = true;
+            rightClick = e.button === 2;
+            const pos = getMousePos(e);
+            if (rightClick) {
+                applyPattern(pos.x, pos.y);
+                draw();
+            } else {
+                board[pos.y][pos.x] = 1;
+                draw();
+            }
+        }
+
+        function handleMouseMove(e) {
+            if (!mouseDown) return;
+            const pos = getMousePos(e);
+            if (rightClick) {
+                applyPattern(pos.x, pos.y);
+            } else {
+                board[pos.y][pos.x] = 1;
+            }
+            draw();
+        }
+
+        function handleMouseUp() {
+            mouseDown = false;
+        }
+
+        function zoom(delta) {
+            zoomLevel += delta;
+            zoomLevel = Math.max(-3, Math.min(3, zoomLevel));
+            cellSize = 8 + zoomLevel * 2;
+            rows = Math.floor(600 / cellSize);
+            cols = Math.floor(800 / cellSize);
+            resizeCanvas();
+            draw();
+        }
+
+        function resizeCanvas() {
+            canvas.width = cols * cellSize;
+            canvas.height = rows * cellSize;
+        }
+
+        function init() {
+            resizeCanvas();
+            currentPattern = getBouncingPattern;
+            const centerX = Math.floor(cols / 2);
+            const centerY = Math.floor(rows / 2);
+            applyPattern(centerX - 6, centerY - 6);
+            draw();
+            
+            canvas.addEventListener('mousedown', handleMouseDown);
+            canvas.addEventListener('mousemove', handleMouseMove);
+            window.addEventListener('mouseup', handleMouseUp);
+            canvas.addEventListener('contextmenu', e => e.preventDefault());
+            
+            document.getElementById('run').addEventListener('click', () => {
+                isRunning = true;
+                document.getElementById('run').disabled = true;
+                document.getElementById('stop').disabled = false;
+                run();
+            });
+            
+            document.getElementById('stop').addEventListener('click', () => {
+                isRunning = false;
+                document.getElementById('run').disabled = false;
+                document.getElementById('stop').disabled = true;
+                clearTimeout(timeoutId);
+            });
+            
+            document.getElementById('step').addEventListener('click', () => {
+                nextGen();
+                generation++;
+                document.getElementById('generation').textContent = `الجيل: ${generation}`;
+                draw();
+            });
+            
+            document.getElementById('speed').addEventListener('input', updateSpeed);
+            
+            document.getElementById('clear').addEventListener('click', () => {
+                board = Array.from({length: rows}, () => Array(cols).fill(0));
+                generation = 0;
+                document.getElementById('generation').textContent = `الجيل: 0`;
+                draw();
+            });
+            
+            document.getElementById('random').addEventListener('click', () => {
+                patternSeed = Math.floor(Math.random() * 10000);
+                currentPattern = () => {
+                    const p = Array.from({length: rows}, () => Array(cols).fill(0));
+                    const r = Math.floor(rows / 2);
+                    const c = Math.floor(cols / 2);
+                    for (let i = 0; i < 15; i++) {
+                        const rx = c + Math.floor(Math.random() * 30);
+                        const ry = r + Math.floor(Math.random() * 20);
+                        if (rx < cols && ry < rows) p[ry][rx] = 1;
+                    }
+                    return p;
+                };
+                const centerX = Math.floor(cols / 2);
+                const centerY = Math.floor(rows / 2);
+                applyPattern(centerX - 7, centerY - 7);
+                draw();
+            });
+            
+            const zoomIn = document.createElement('button');
+            zoomIn.textContent = '➕';
+            zoomIn.onclick = () => zoom(1);
+            document.querySelector('.controls').appendChild(zoomIn);
+            
+            const zoomOut = document.createElement('button');
+            zoomOut.textContent = '➖';
+            zoomOut.onclick = () => zoom(-1);
+            document.querySelector('.controls').appendChild(zoomOut);
+            
+            updateSpeed();
+            draw();
+        }
+        
+        window.onload = init;
+    </script>
+</body>
+</html>
